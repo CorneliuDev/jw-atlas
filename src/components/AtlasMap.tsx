@@ -277,13 +277,13 @@ export default function AtlasMap() {
         if (route.waypoints.length < 2) return;
         features.push({
           type: "Feature",
-          properties: { name: route.name, description: route.description, kind: "line" },
+          properties: { id: route.id, name: route.name, description: route.description, kind: "line" },
           geometry: { type: "LineString", coordinates: route.waypoints.map((w) => [w.longitude, w.latitude]) },
         });
         route.waypoints.forEach((w) => {
           features.push({
             type: "Feature",
-            properties: { name: route.name, dateDisplay: w.date_display, kind: "waypoint" },
+            properties: { id: route.id, name: route.name, dateDisplay: w.date_display, kind: "waypoint" },
             geometry: { type: "Point", coordinates: [w.longitude, w.latitude] },
           });
         });
@@ -585,9 +585,15 @@ export default function AtlasMap() {
           const territoryId = territoryFeatures[0].properties?.id ?? territoryFeatures[0].id;
           if (territoryId) {
             fetch(`/api/v1/territories/${territoryId}`)
-              .then((res) => res.json())
+              .then((res) => {
+                if (!res.ok) throw new Error(`Territory detail request failed: ${res.status}`);
+                return res.json();
+              })
               .then((data) => {
                 if (data.territory) setActivePanel({ kind: "territory-detail", territory: data.territory });
+              })
+              .catch(() => {
+                // Silently fail on network or server errors; panel remains closed
               });
           }
           return;
@@ -598,9 +604,15 @@ export default function AtlasMap() {
           const routeId = routeFeatures[0].properties?.id ?? routeFeatures[0].id;
           if (routeId) {
             fetch(`/api/v1/routes/${routeId}`)
-              .then((res) => res.json())
+              .then((res) => {
+                if (!res.ok) throw new Error(`Route detail request failed: ${res.status}`);
+                return res.json();
+              })
               .then((data) => {
                 if (data.route) setActivePanel({ kind: "route-detail", route: data.route });
+              })
+              .catch(() => {
+                // Silently fail on network or server errors; panel remains closed
               });
           }
           return;

@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     features: (data ?? []).map((t) => ({
       type: "Feature",
       id: t.id,
-      properties: { name: t.name, description: t.description },
+      properties: { id: t.id, name: t.name, description: t.description },
       geometry: JSON.parse(t.geometry_json),
     })),
   };
