@@ -66,3 +66,64 @@ export async function changeUserRole(targetUserId: string, newRole: Role) {
   revalidatePath("/admin/users");
   revalidatePath("/dashboard");
 }
+
+const ASSIGNABLE_STATUSES = ["active", "silenced", "banned"] as const;
+type Status = (typeof ASSIGNABLE_STATUSES)[number];
+
+export async function changeUserStatus(targetUserId: string, newStatus: Status) {
+  const admin = await getCurrentAppUser();
+  if (!admin || !canModerateContent(admin)) {
+    throw new Error("Not authorized.");
+  }
+
+  if (!ASSIGNABLE_STATUSES.includes(newStatus)) {
+    throw new Error("Invalid status.");
+  }
+
+  if (targetUserId === admin.id) {
+    throw new Error("You can't change your own status.");
+  }
+
+  const supabase = await createSupabaseServerClient();
+
+  const { data: target, error: fetchError } = await supabase
+    .from("users")
+    .select("role, status")
+    .eq("id", targetUserId)
+    .single();
+
+  if (fetchError || !target) throw new Error("User not found.");
+
+  if (target.role === "admin" && newStatus !== "active") {
+    throw new Error("You can't ban or silence another admin.");
+  }
+
+  if (target.status === newStatus) return;
+
+  const { data: updated, error: updateError } = await supabase
+    .from("users")
+    .update({ status: newStatus })
+    .eq("id", targetUserId)
+    .select("id");
+
+  if (updateError) throw new Error(updateError.message);
+  if (!updated || updated.length === 0) {
+    throw new Error("Status was not changed (no permission, or user not found).");
+  }
+
+  const { error: logError } = await supabase.from("user_status_change_log").insert({
+    target_user_id: targetUserId,
+    changed_by: admin.id,
+    old_status: target.status,
+    new_status: newStatus,
+  });
+
+  if (logError) {
+    throw new Error(
+      `Status changed, but the audit log entry failed: ${logError.message}`
+    );
+  }
+
+  revalidatePath("/admin/users");
+  revalidatePath("/dashboard");
+}

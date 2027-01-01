@@ -2,6 +2,7 @@
 "use server";
 
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { CONTENT_TYPES, CONTENT_TYPE_LIST } from "@/lib/content/contentTypes";
 
 type ContentItem = {
   id: string;
@@ -71,32 +72,26 @@ export async function fetchSection(section: string, userId: string) {
       // Resolve bookmarked content names
       if (!bookmarks) return [];
 
-      const TABLE_BY_TYPE: Record<string, string> = {
-        place: "places",
-        note: "notes",
-        route: "routes",
-        territory: "territories",
-        person: "people",
-        tribe: "tribes",
-      };
-
       const resolved = await Promise.all(
         bookmarks.map(async (bookmark) => {
-          const table = TABLE_BY_TYPE[bookmark.content_type];
-          if (!table) return { ...bookmark, name: "(unknown)", description: "", status: "approved", visibility: "public" };
+          const cfg = CONTENT_TYPES[bookmark.content_type as keyof typeof CONTENT_TYPES];
+          if (!cfg) {
+            return { ...bookmark, name: "(unknown)", description: "", status: "approved", visibility: "public" };
+          }
 
           const { data } = await supabase
-            .from(table)
-            .select("name, description, status, visibility")
+            .from(cfg.table)
+            .select(`${cfg.titleColumn}, ${cfg.bodyColumn}, status, visibility`)
             .eq("id", bookmark.content_id)
             .single();
 
+          const row = data as unknown as Record<string, string | null> | null;
           return {
             ...bookmark,
-            name: data?.name ?? "(deleted)",
-            description: data?.description || "",
-            status: data?.status || "approved",
-            visibility: data?.visibility || "public",
+            name: row?.[cfg.titleColumn] ?? "(deleted)",
+            description: row?.[cfg.bodyColumn] ?? "",
+            status: row?.status ?? "deleted",
+            visibility: row?.visibility ?? "public",
           };
         }),
       );
@@ -104,101 +99,57 @@ export async function fetchSection(section: string, userId: string) {
       return resolved;
 
     case "public-library": {
-      // Fetch all approved+public content across all types
-      const TABLE_BY_TYPE: Record<string, string> = {
-        place: "places",
-        note: "notes",
-        route: "routes",
-        territory: "territories",
-        person: "people",
-        tribe: "tribes",
-      };
-
       const allContent = await Promise.all(
-        Object.entries(TABLE_BY_TYPE).map(async ([type, table]) => {
-          console.log(`[Public Library] Fetching ${type} from table ${table}`);
-          
-          // First, try to get count of approved records
-          const { data: approvedCount } = await supabase
-            .from(table)
-            .select("id", { count: "exact" })
-            .eq("status", "approved");
-          
-          console.log(`[Public Library] ${type}: ${approvedCount?.length || 0} approved total`);
-          
-          // Now check approved + public
+        CONTENT_TYPE_LIST.map(async (cfg) => {
           const { data, error } = await supabase
-            .from(table)
-            .select("id, name, title, description, body, status, visibility")
+            .from(cfg.table)
+            .select(`id, ${cfg.titleColumn}, ${cfg.bodyColumn}, status, visibility`)
             .eq("status", "approved")
             .eq("visibility", "public")
             .order("created_at", { ascending: false });
 
-          console.log(`[Public Library] ${type} query result:`, {
-            error: error ? error.message : null,
-            dataCount: data ? data.length : 0,
-            sampleRow: data && data.length > 0 ? { status: data[0].status, visibility: data[0].visibility, id: data[0].id, name: data[0].name || data[0].title } : null,
-          });
-
           if (error) {
-            console.error(`[Public Library] Error fetching ${type}:`, error);
+            console.error(`[Public Library] Error fetching ${cfg.key}:`, error);
             return [];
           }
 
-          return (data || []).map((item) => ({
+          return ((data ?? []) as unknown as Record<string, unknown>[]).map((item) => ({
             ...item,
-            content_type: type,
-            type,
+            content_type: cfg.key,
+            type: cfg.key,
           }));
         })
       );
 
-      const flatContent = allContent.flat();
-      console.log(`[Public Library] Total items from all types:`, flatContent.length);
-      return flatContent;
+      return allContent.flat();
     }
 
     case "moderation": {
-      // Fetch pending places and notes for moderation
-      const { data: pendingPlaces } = await supabase
-        .from("places")
-        .select("id, name, description, latitude, longitude, status, visibility, created_by, created_at")
-        .eq("status", "pending")
-        .order("created_at", { ascending: false });
+      const fetched = await Promise.all(
+        CONTENT_TYPE_LIST.filter((cfg) => cfg.hasStatus).map(async (cfg) => {
+          const { data } = await supabase
+            .from(cfg.table)
+            .select(cfg.reviewSelect)
+            .eq("status", "pending")
+            .order("created_at", { ascending: false });
 
-      const { data: pendingNotes } = await supabase
-        .from("notes")
-        .select("id, title, body, date_display, status, visibility, created_by, created_at")
-        .eq("status", "pending")
-        .order("created_at", { ascending: false });
+          return ((data ?? []) as unknown as Record<string, unknown>[]).map((item) => ({
+            ...item,
+            content_type: cfg.key,
+            type: cfg.key,
+          })) as unknown as ContentItem[];
+        })
+      );
 
-      const combined: ContentItem[] = [];
-
-      (pendingPlaces || []).forEach((place) => {
-        combined.push({
-          ...place,
-          content_type: "place",
-          type: "place",
-        } as ContentItem);
-      });
-
-      (pendingNotes || []).forEach((note) => {
-        combined.push({
-          ...note,
-          content_type: "note",
-          type: "note",
-        } as ContentItem);
-      });
-
-      return combined;
+      return fetched.flat();
     }
 
     case "user-management": {
-      // Fetch all users for admin management
-      const { data: users } = await supabase
-        .from("users")
-        .select("id, email, display_name, role, status")
-        .order("created_at", { ascending: false });
+      const { data: users, error } = await supabase.rpc("admin_list_users");
+      if (error) {
+        console.error("[User Management] admin_list_users failed:", error.message);
+        return [];
+      }
       return users || [];
     }
 

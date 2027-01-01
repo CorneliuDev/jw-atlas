@@ -3,13 +3,19 @@ import { login, signInWithGoogle } from "@/app/auth/actions";
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; banned?: string }>;
 }) {
   const params = await searchParams;
 
   return (
     <main className="p-8 font-sans max-w-[400px] text-clay-900">
       <h1 className="text-clay-900">Log in</h1>
+
+      {params.banned === "1" && (
+        <p className="mb-3 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          Your account has been banned. If you believe this is a mistake, contact an administrator.
+        </p>
+      )}
 
       {params.error && (
         <p className="text-red-600">{decodeURIComponent(params.error)}</p>

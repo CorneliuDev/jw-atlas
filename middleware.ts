@@ -25,11 +25,26 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  // Touching getUser() is what actually triggers the token refresh if the
-  // session is close to expiring. We don't use the result here yet — later
-  // steps (moderation queue, dashboard) will use this to redirect logged-out
-  // users away from protected pages.
-  await supabase.auth.getUser();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const pathname = request.nextUrl.pathname;
+  if (user && !pathname.startsWith("/login") && !pathname.startsWith("/auth")) {
+    const { data: profile } = await supabase
+      .from("users")
+      .select("status")
+      .eq("id", user.id)
+      .single();
+
+    if (profile?.status === "banned") {
+      await supabase.auth.signOut();
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.searchParams.set("banned", "1");
+      return NextResponse.redirect(loginUrl);
+    }
+  }
 
   return response;
 }

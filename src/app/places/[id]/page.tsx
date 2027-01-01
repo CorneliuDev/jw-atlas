@@ -1,6 +1,9 @@
+// src/app/places/[id]/page.tsx
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
 import CommentThread from "@/components/CommentThread";
+import BookmarkButton from "@/components/BookmarkButton";
+import ShareButton from "@/components/ShareButton";
 import { canModifyContent, getCurrentAppUser } from "@/lib/content/permissions";
 
 export default async function PlaceSharePage({
@@ -24,16 +27,22 @@ export default async function PlaceSharePage({
 	const canEdit = canModifyContent(user, place.created_by);
 
 	return (
-		<main style={{ padding: "2rem", fontFamily: "sans-serif", maxWidth: 500 }}>
-			<h1>{place.name}</h1>
-			<p style={{ color: "#666" }}>Confidence: {place.confidence}</p>
-			{place.description && <p>{place.description}</p>}
-			<a href={`/?focusPlace=${place.id}`}>View on map</a>
-			{canEdit && (
-				<p>
-					<a href={`/places/${place.id}/edit`}>Edit this place</a>
-				</p>
-			)}
+		<main className="p-8 font-sans max-w-xl mx-auto text-clay-900 space-y-4">
+			<h1 className="text-2xl font-semibold">{place.name}</h1>
+			<p className="text-sm text-clay-600">Confidence: {place.confidence}</p>
+			{place.description && <p className="text-sm text-clay-800">{place.description}</p>}
+			<div className="flex flex-wrap items-center gap-3">
+				<a href={`/?focusPlace=${place.id}`} className="text-sm underline text-clay-700">
+					View on map
+				</a>
+				{canEdit && (
+					<a href={`/places/${place.id}/edit`} className="text-sm underline text-clay-700">
+						Edit this place
+					</a>
+				)}
+				<BookmarkButton contentType="place" contentId={place.id} />
+				<ShareButton kind="item" contentType="place" contentId={place.id} />
+			</div>
 			<CommentThread
 				contentType="place"
 				contentId={place.id}
