@@ -1,3 +1,4 @@
+// src/app/bookmarks/actions.ts
 "use server";
 
 import { revalidatePath } from "next/cache";
@@ -39,6 +40,7 @@ export async function addBookmark(
 	}
 
 	revalidatePath("/bookmarks");
+	revalidatePath("/dashboard");
 	return { success: true };
 }
 
@@ -64,5 +66,6 @@ export async function removeBookmark(bookmarkId: string) {
 	if (error) return { error: error.message };
 
 	revalidatePath("/bookmarks");
+	revalidatePath("/dashboard");
 	return { success: true };
 }

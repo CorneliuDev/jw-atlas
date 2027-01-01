@@ -1,3 +1,4 @@
+// src/components/NavBar.tsx
 "use client";
 
 import { useState } from "react";
@@ -128,7 +129,7 @@ export default function NavBar({
               <div className={`${dropdownClass} right-0 w-56`}>
                 <p className="m-0 text-clay-600">
                   Bookmarks panel coming soon.{" "}
-                  <a href="/bookmarks" className="text-clay-600 underline">
+                  <a href="/dashboard?section=bookmarks" className="text-clay-600 underline">
                     View full list
                   </a>
                 </p>

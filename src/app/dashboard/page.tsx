@@ -17,5 +17,5 @@ export default async function DashboardPage() {
     .eq("created_by", user.id)
     .order("created_at", { ascending: false });
 
-  return <ClientDashboard initialPlaces={places ?? []} userId={user.id} />;
+  return <ClientDashboard initialPlaces={places ?? []} user={user} />;
 }

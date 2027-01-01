@@ -4,7 +4,11 @@
 import { useSearchParams, useRouter } from "next/navigation";
 import { useState, useEffect } from "react";
 import DashboardModal from "./DashboardModal";
+import ModerationSection from "./ModerationSection";
+import UserManagementSection from "./UserManagementSection";
+import PublicLibrarySection from "./PublicLibrarySection";
 import { fetchSection } from "./actions";
+import type { AppUser } from "@/lib/content/permissions";
 
 type ContentItem = {
   id: string;
@@ -14,34 +18,64 @@ type ContentItem = {
   body?: string;
   status?: string;
   visibility?: string;
+  content_type?: string;
+  type?: string;
   [key: string]: any;
 };
 
 interface ClientDashboardProps {
   initialPlaces: ContentItem[];
-  userId: string;
+  user: AppUser;
 }
 
-type Section = "places" | "notes" | "territories" | "routes" | "people" | "tribes" | "bookmarks" | "settings";
+type Section =
+  | "places"
+  | "notes"
+  | "territories"
+  | "routes"
+  | "people"
+  | "tribes"
+  | "bookmarks"
+  | "public-library"
+  | "moderation"
+  | "user-management"
+  | "settings";
 
-const SECTIONS: { id: Section; label: string }[] = [
-  { id: "places", label: "My Places" },
-  { id: "notes", label: "My Notes" },
-  { id: "territories", label: "My Territories" },
-  { id: "routes", label: "My Routes" },
-  { id: "people", label: "My People" },
-  { id: "tribes", label: "My Tribes" },
-  { id: "bookmarks", label: "My Bookmarks" },
-  { id: "settings", label: "Account Settings" },
-];
+interface SectionDef {
+  id: Section;
+  label: string;
+  adminOnly?: boolean;
+}
 
-export default function ClientDashboard({ initialPlaces, userId }: ClientDashboardProps) {
+export default function ClientDashboard({ initialPlaces, user }: ClientDashboardProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [items, setItems] = useState<ContentItem[]>(initialPlaces);
   const [loading, setLoading] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState<ContentItem | null>(null);
   const [detailType, setDetailType] = useState<string | null>(null);
+
+  const isAdmin = user.role === "admin";
+
+  const BASE_SECTIONS: SectionDef[] = [
+    { id: "places", label: "My Places" },
+    { id: "notes", label: "My Notes" },
+    { id: "territories", label: "My Territories" },
+    { id: "routes", label: "My Routes" },
+    { id: "people", label: "My People" },
+    { id: "tribes", label: "My Tribes" },
+    { id: "bookmarks", label: "My Bookmarks" },
+    { id: "public-library", label: "Public Library" },
+  ];
+
+  const ADMIN_SECTIONS: SectionDef[] = [
+    { id: "moderation", label: "Moderation Queue", adminOnly: true },
+    { id: "user-management", label: "User Management", adminOnly: true },
+  ];
+
+  const SECTIONS: SectionDef[] = isAdmin 
+    ? [...BASE_SECTIONS, ...ADMIN_SECTIONS, { id: "settings", label: "Account Settings" } as SectionDef]
+    : [...BASE_SECTIONS, { id: "settings", label: "Account Settings" } as SectionDef];
 
   const currentSection = (searchParams.get("section") || "places") as Section;
 
@@ -51,12 +85,22 @@ export default function ClientDashboard({ initialPlaces, userId }: ClientDashboa
       return;
     }
 
+    if (currentSection === "moderation" || currentSection === "user-management") {
+      // These sections have custom rendering, not card-based
+      setLoading(true);
+      fetchSection(currentSection, user.id).then((data: ContentItem[] | null) => {
+        setItems(data || []);
+        setLoading(false);
+      });
+      return;
+    }
+
     setLoading(true);
-    fetchSection(currentSection, userId).then((data: ContentItem[] | null) => {
+    fetchSection(currentSection, user.id).then((data: ContentItem[] | null) => {
       setItems(data || []);
       setLoading(false);
     });
-  }, [currentSection, userId]);
+  }, [currentSection, user.id]);
 
   const handleSectionChange = (section: Section) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -90,33 +134,42 @@ export default function ClientDashboard({ initialPlaces, userId }: ClientDashboa
 
       {/* Main Content */}
       <main className="ml-56 flex-1 p-8">
-        <h2 className="text-2xl font-bold text-clay-900 mb-6">
-          {SECTIONS.find((s) => s.id === currentSection)?.label}
-        </h2>
+        <h2 className="text-2xl font-bold text-clay-900 mb-6">{SECTIONS.find((s) => s.id === currentSection)?.label}</h2>
 
-        {currentSection === "settings" ? (
-          <div className="bg-white rounded-2xl shadow-sm p-8 border border-clay-100">
-            <p className="text-clay-600">Coming soon</p>
-          </div>
-        ) : loading ? (
-          <div className="text-center text-clay-600">Loading...</div>
-        ) : items.length === 0 ? (
-          <div className="bg-white rounded-2xl shadow-sm p-8 border border-clay-100">
-            <p className="text-clay-600">No items yet.</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {items.map((item) => (
-              <DashboardCard
-                key={item.id}
-                item={item}
-                onOpenDetail={() => {
-                  setSelectedDetail(item);
-                  setDetailType(currentSection === "bookmarks" ? item.content_type : currentSection.slice(0, -1));
-                }}
-              />
-            ))}
-          </div>
+        {/* Special rendering for admin sections */}
+        {currentSection === "moderation" && <ModerationSection items={items} />}
+        {currentSection === "user-management" && <UserManagementSection items={items} />}
+        {currentSection === "public-library" && <PublicLibrarySection items={items} loading={loading} setSelectedDetail={setSelectedDetail} setDetailType={setDetailType} />}
+
+        {/* Standard card grid for other sections */}
+        {currentSection !== "moderation" && currentSection !== "user-management" && currentSection !== "public-library" && (
+          <>
+            {currentSection === "settings" ? (
+              <div className="bg-white rounded-2xl shadow-sm p-8 border border-clay-100">
+                <p className="text-clay-600">Coming soon</p>
+              </div>
+            ) : loading ? (
+              <div className="text-center text-clay-600">Loading...</div>
+            ) : items.length === 0 ? (
+              <div className="bg-white rounded-2xl shadow-sm p-8 border border-clay-100">
+                <p className="text-clay-600">No items yet.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {items.map((item) => (
+                  <DashboardCard
+                    key={item.id}
+                    item={item}
+                    onOpenDetail={() => {
+                      setSelectedDetail(item);
+                      const detailTypeValue = currentSection === "bookmarks" ? (item.content_type || "place") : (currentSection.slice(0, -1) as string);
+                      setDetailType(detailTypeValue);
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </main>
 

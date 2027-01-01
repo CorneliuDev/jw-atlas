@@ -37,6 +37,7 @@ export async function approveContent(contentType: ContentType, id: string) {
   }
 
   revalidatePath("/admin/moderation");
+  revalidatePath("/dashboard");
 }
 
 export async function rejectContent(contentType: ContentType, id: string, reason: string) {
@@ -70,4 +71,5 @@ export async function rejectContent(contentType: ContentType, id: string, reason
   }
 
   revalidatePath("/admin/moderation");
+  revalidatePath("/dashboard");
 }
